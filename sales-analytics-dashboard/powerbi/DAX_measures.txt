@@ -1,0 +1,127 @@
+=========================================================
+DAX MEASURES — Sales Analytics Dashboard (Power BI)
+=========================================================
+Create these as a new Measure on the fact_sales table
+(Home / Table Tools > New Measure), one at a time, exactly
+as written. Organize them into a "_Measures" display folder
+for a tidy Fields pane.
+
+---------------------------------------------------------
+CORE KPI MEASURES
+---------------------------------------------------------
+
+Total Revenue =
+SUM ( fact_sales[revenue] )
+
+Total Profit =
+SUM ( fact_sales[profit] )
+
+Total Cost (COGS) =
+SUM ( fact_sales[cogs] )
+
+Total Orders =
+DISTINCTCOUNT ( fact_sales[order_id] )
+
+Total Units Sold =
+SUM ( fact_sales[quantity] )
+
+Avg Order Value =
+DIVIDE ( [Total Revenue], [Total Orders], 0 )
+
+Profit Margin % =
+DIVIDE ( [Total Profit], [Total Revenue], 0 )
+
+Avg Discount % =
+AVERAGE ( fact_sales[discount] )
+
+---------------------------------------------------------
+TIME INTELLIGENCE (requires a marked Date table = dim_date,
+column dim_date[full_date])
+---------------------------------------------------------
+
+Revenue (PY) =
+CALCULATE ( [Total Revenue], SAMEPERIODLASTYEAR ( dim_date[full_date] ) )
+
+Revenue YoY % =
+DIVIDE ( [Total Revenue] - [Revenue (PY)], [Revenue (PY)], 0 )
+
+Revenue MTD =
+TOTALMTD ( [Total Revenue], dim_date[full_date] )
+
+Revenue QTD =
+TOTALQTD ( [Total Revenue], dim_date[full_date] )
+
+Revenue YTD =
+TOTALYTD ( [Total Revenue], dim_date[full_date] )
+
+Rolling 3M Revenue =
+CALCULATE (
+    [Total Revenue],
+    DATESINPERIOD ( dim_date[full_date], MAX ( dim_date[full_date] ), -3, MONTH )
+)
+
+---------------------------------------------------------
+RANKING / TOP-N MEASURES
+---------------------------------------------------------
+
+Product Revenue Rank =
+RANKX ( ALL ( dim_product[product_name] ), [Total Revenue], , DESC )
+
+Customer Revenue Rank =
+RANKX ( ALL ( dim_customer[customer_name] ), [Total Revenue], , DESC )
+
+Is Top 10 Product =
+VAR CurrentRank = [Product Revenue Rank]
+RETURN IF ( CurrentRank <= 10, 1, 0 )
+
+---------------------------------------------------------
+CUSTOMER / SEGMENT ANALYSIS
+---------------------------------------------------------
+
+Active Customers =
+DISTINCTCOUNT ( fact_sales[customer_id] )
+
+Revenue per Customer =
+DIVIDE ( [Total Revenue], [Active Customers], 0 )
+
+New vs Returning Customers (example pattern) =
+VAR FirstOrderDate =
+    CALCULATE ( MIN ( fact_sales[date_id] ), ALLEXCEPT ( fact_sales, fact_sales[customer_id] ) )
+RETURN
+    IF ( SELECTEDVALUE ( dim_date[full_date] ) = FirstOrderDate, "New", "Returning" )
+
+---------------------------------------------------------
+CONDITIONAL FORMATTING HELPERS
+---------------------------------------------------------
+
+Margin Status =
+VAR M = [Profit Margin %]
+RETURN
+    SWITCH (
+        TRUE (),
+        M >= 0.30, "High",
+        M >= 0.15, "Medium",
+        "Low"
+    )
+
+KPI Revenue Target =
+120000   -- replace with your actual monthly target, or load from a Targets table
+
+Revenue vs Target % =
+DIVIDE ( [Total Revenue], [KPI Revenue Target], 0 )
+
+=========================================================
+NOTES
+=========================================================
+1. All measures assume the star schema loaded by
+   scripts/02_load_to_sql.py: fact_sales, dim_customer,
+   dim_product, dim_region, dim_date.
+2. Mark dim_date as a Date Table in Power BI
+   (Table Tools > Mark as Date Table) before using any
+   time-intelligence measure above.
+3. Relationships should be one-to-many from each dim_*
+   table (the "1" side) to fact_sales (the "many" side),
+   filtering fact_sales.
+4. Format Total Revenue / Total Profit / Avg Order Value
+   as Currency; Profit Margin % / Revenue YoY % as
+   Percentage.
